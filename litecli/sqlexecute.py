@@ -25,7 +25,7 @@ sqlite3 = cast(Any, _sqlite3)
 def sqlcipher_driver() -> Any:
     try:
         from sqlcipher3 import dbapi2
-    except (ImportError, OSError):
+    except ImportError, OSError:
         raise RuntimeError("SQLCipher support is not installed. Install LiteCLI with the [sqlcipher] extra.") from None
     return dbapi2
 

@@ -6,62 +6,32 @@ on:
       - '**.md'
       - 'AUTHORS'
 
+permissions:
+  contents: read
+
 jobs:
-  tests:
-    name: Tests
-    runs-on: ubuntu-latest
-
-    strategy:
-      fail-fast: false
-      matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
-
-    steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-
-      - uses: astral-sh/setup-uv@d9e0f98d3fc6adb07d1e3d37f3043649ddad06a1 # v6.5.0
-        with:
-          version: "latest"
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
-
-      - name: Install dependencies
-        run: uv sync --extra dev --extra ai --extra sqlean -p ${{ matrix.python-version }}
-
-      - name: Run unit tests
-        run: uv run tox -e py${{ matrix.python-version }}
-
   tests-drivers:
-    name: Driver tests (${{ matrix.extras || 'default' }})
+    name: Python 3.14 (${{ matrix.extras || 'default' }})
     runs-on: ubuntu-latest
-
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.13"]
-        extras: ["", "--extra sqlcipher", "--extra sqlcipher --extra sqlean"]
+        extras: ["", "--extra sqlean", "--extra sqlcipher", "--extra sqlcipher --extra sqlean"]
 
     steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
-
-      - uses: astral-sh/setup-uv@d9e0f98d3fc6adb07d1e3d37f3043649ddad06a1 # v6.5.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: "latest"
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
+          version: "0.14.0"
 
       - name: Install dependencies
-        run: uv sync --extra dev ${{ matrix.extras }} -p ${{ matrix.python-version }}
+        run: uv sync --locked --extra dev ${{ matrix.extras }}
 
       - name: Verify native SQLCipher is available
         if: contains(matrix.extras, 'sqlcipher')
         run: uv run --no-sync python -c 'from sqlcipher3.dbapi2 import Connection; assert Connection.set_key'
 
       - name: Run unit tests with installed drivers
-        run: uv run --no-sync pytest -q
+        run: |
+          uv run --no-sync coverage run -m pytest -q
+          uv run --no-sync coverage report -m

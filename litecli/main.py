@@ -10,6 +10,7 @@ import threading
 import traceback
 import warnings
 from collections import namedtuple
+from collections.abc import Sized
 from datetime import datetime
 from getpass import GetPassWarning
 from io import open
@@ -132,7 +133,7 @@ class LiteCli(object):
         if not private and self.logfile is None and "audit_log" in c["main"]:
             try:
                 self.logfile = open(os.path.expanduser(c["main"]["audit_log"]), "a")
-            except (IOError, OSError):
+            except OSError:
                 self.echo(
                     "Error: Unable to open the audit log file. Your queries will not be logged.",
                     err=True,
@@ -734,7 +735,7 @@ class LiteCli(object):
         message will be written to the output file, if enabled.
 
         """
-        if output:
+        if not isinstance(output, Sized) or len(output) > 0:
             assert self.prompt_app is not None
             size = self.prompt_app.output.get_size()
 
@@ -1043,12 +1044,11 @@ def cli(
     if sys.stdin.isatty():
         litecli.run_cli()
     else:
-        stdin = click.get_text_stream("stdin")
-        stdin_text = stdin.read()
+        stdin_text = sys.stdin.read()
 
         try:
             sys.stdin = open("/dev/tty")
-        except (FileNotFoundError, OSError):
+        except OSError:
             litecli.logger.warning("Unable to open TTY as stdin.")
 
         if litecli.destructive_warning and confirm_destructive_query(stdin_text) is False:

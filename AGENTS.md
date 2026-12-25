@@ -7,11 +7,10 @@
 - Config template: `litecli/liteclirc` (user config is created under `~/.config/litecli/config` or `%LOCALAPPDATA%/dbcli/litecli/config`).
 
 ## Build, Test, and Development Commands
-- Create env: `python -m venv .venv && source .venv/bin/activate`.
-- Install dev deps from the [repository checkout](https://github.com/erathaowl/litecli): `uv pip install -e '.[dev]'`.
+- Create a Python 3.14 environment and install dev dependencies from the [repository checkout](https://github.com/erathaowl/litecli): `uv sync --locked --extra dev && source .venv/bin/activate`.
 - Run all tests + coverage: `tox`.
 - Extra tests with SQLean: `tox -e sqlean` (installs `[sqlean]` extras).
-- SQLCipher and private sessions: `uv pip install -e '.[dev,sqlcipher]'` then `pytest -q tests/test_sqlcipher.py tests/test_private.py`. Add `sqlean` to the extras to test both drivers.
+- SQLCipher and private sessions: `uv sync --locked --extra dev --extra sqlcipher` then `pytest -q tests/test_sqlcipher.py tests/test_private.py`. Add `sqlean` to the extras to test both drivers.
 - Build the wheel and source distribution: `uv build`. See `CONTRIBUTING.md` for the GHCR image and tagged release workflows.
 - Run tests directly: `pytest -q` or focused: `pytest -k keyword`.
 - Launch CLI locally: `litecli path/to.db`.
@@ -26,7 +25,7 @@
 - Repo-wide `ty check -v`
 - Per-package: `ty check litecli -v`
 - Notes:
-  - Config is in `pyproject.toml` (target Python 3.9, stricter settings).
+  - Config is in `pyproject.toml` (target Python 3.14, stricter settings).
 
 ## Coding Style & Naming Conventions
 - Formatter/linter: Ruff (configured via `.pre-commit-config.yaml` and `tox`).

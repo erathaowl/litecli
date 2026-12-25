@@ -1,5 +1,5 @@
 # Build with the distribution directory as context: docker build -f Dockerfile dist
-FROM python:3.13-slim
+FROM python:3.14-slim
 
 COPY *.whl /tmp/
 RUN set -eu; set -- /tmp/litecli-*.whl; test "$#" -eq 1; \

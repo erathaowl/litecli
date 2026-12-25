@@ -11,7 +11,9 @@ completion, [private sessions](#private-sessions) and optional [SQLCipher 4](#en
 
 ## Installation
 
-Use Python 3.10+ and Git. Choose **one** installation from
+LiteCLI requires **Python 3.14 or newer**. For a Git installation, install Git and
+choose **one** command below. With uv, run `uv python install 3.14` if needed.
+These commands install from
 [erathaowl/litecli](https://github.com/erathaowl/litecli). The unqualified package
 name on PyPI and the Homebrew formula may install a different version.
 
@@ -127,7 +129,7 @@ it from process memory or change the parent shell. Never put passwords in SQL or
 
 ### Troubleshooting
 
-If support is missing, reinstall with the `sqlcipher` extra. It requires `sqlcipher3>=0.6.2`
+If support is missing, reinstall with the `sqlcipher` extra. It requires `sqlcipher3>=0.7.0`
 with native `set_key()` and SQLCipher 4. Linux wheels are available for common CPython
 versions on x86-64 and ARM64; platforms without a matching wheel may need a compiler
 and SQLCipher development libraries. Encrypted connections do not load sqlean extensions.

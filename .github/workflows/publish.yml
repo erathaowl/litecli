@@ -13,15 +13,17 @@ jobs:
   package:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0 # setuptools-scm needs tags and history
           persist-credentials: false
-      - uses: astral-sh/setup-uv@d9e0f98d3fc6adb07d1e3d37f3043649ddad06a1 # v6.5.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
 
       - name: Test with SQLCipher
         run: |
-          uv sync --python 3.13 --extra dev --extra sqlcipher
+          uv sync --locked --extra dev --extra sqlcipher
           uv run --no-sync python -c 'from sqlcipher3.dbapi2 import Connection; assert Connection.set_key'
           uv run --no-sync pytest -q
 
@@ -36,7 +38,7 @@ jobs:
 
       - name: Save distributions for the release
         if: github.ref_type == 'tag'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: python-packages
           path: |
