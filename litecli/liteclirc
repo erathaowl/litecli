@@ -12,6 +12,11 @@ multi_line = False
 # or "shutdown".
 destructive_warning = True
 
+# Private sessions ignore log_file, log_level, audit_log and history_file.
+# Encryption (-E) enables private mode unless --no-private is supplied.
+# Never store a database password here. Use the hidden prompt or LITECLI_PASSWORD.
+# See https://github.com/erathaowl/litecli#private-sessions
+
 # log_file location.
 # In Unix/Linux: ~/.config/litecli/log
 # In Windows: %USERPROFILE%\AppData\Local\dbcli\litecli\log

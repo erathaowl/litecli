@@ -210,7 +210,7 @@ llm-ollama installed.
 NEED_DEPENDENCIES = """
 To enable LLM features you need to install litecli with AI support:
 
-    pip install 'litecli[ai]'
+    pip install 'litecli[ai] @ git+https://github.com/erathaowl/litecli.git'
 
 or install LLM libraries separately
 

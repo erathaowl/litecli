@@ -1,83 +1,57 @@
-# Development Guide
+# Contributing to LiteCLI
 
-This is a guide for developers who would like to contribute to this project. It is recommended to use Python 3.10 and above for development.
+The development repository is [erathaowl/litecli](https://github.com/erathaowl/litecli).
+See the [user guide](README.md) for SQLite, SQLCipher, private sessions and Docker examples.
 
-If you're interested in contributing to litecli, thank you. We'd love your help!
-You'll always get credit for your work.
+## Set up a checkout
 
-## GitHub Workflow
+Use Git, uv and Python 3.10 or newer. To contribute from a personal fork, [create it
+on GitHub](https://github.com/erathaowl/litecli/fork), then replace `YOUR_USER` below:
 
-1. [Fork the repository](https://github.com/dbcli/litecli) on GitHub.
-
-2. Clone your fork locally:
-    ```bash
-    $ git clone <url-for-your-fork>
-    ```
-
-3. Add the official repository (`upstream`) as a remote repository:
-    ```bash
-    $ git remote add upstream git@github.com:dbcli/litecli.git
-    ```
-
-4. Set up a [virtual environment](http://docs.python-guide.org/en/latest/dev/virtualenvs)
-   for development:
-
-    ```bash
-    $ cd litecli
-    $ python -m venv .venv
-    ```
-
-    We've just created a virtual environment that we'll use to install all the dependencies
-    and tools we need to work on litecli. Whenever you want to work on litecli, you
-    need to activate the virtual environment:
-
-    ```bash
-    $ source .venv/bin/activate
-    ```
-
-    When you're done working, you can deactivate the virtual environment:
-
-    ```bash
-    $ deactivate
-    ```
-
-5. Install the dependencies and development tools:
-
-    ```bash
-    $ pip install --editable ".[dev]"
-    ```
-
-6. Create a branch for your bugfix or feature based off the `main` branch:
-
-    ```bash
-    $ git checkout -b <name-of-bugfix-or-feature>
-    ```
-
-7. While you work on your bugfix or feature, be sure to pull the latest changes from `upstream`. This ensures that your local codebase is up-to-date:
-
-    ```bash
-    $ git pull upstream main
-    ```
-
-8. When your work is ready for the litecli team to review it, push your branch to your fork:
-
-    ```bash
-    $ git push origin <name-of-bugfix-or-feature>
-    ```
-
-9. [Create a pull request](https://help.github.com/articles/creating-a-pull-request-from-a-fork/) on GitHub.
-
-
-## Running the Tests
-
-While you work on litecli, it's important to run the tests to make sure your code
-hasn't broken any existing functionality. To run the tests, just type in:
-
-```bash
-$ tox
+```sh
+git clone https://github.com/YOUR_USER/litecli.git
+cd litecli
+git remote add upstream https://github.com/erathaowl/litecli.git
+git switch -c my-change
+uv venv --python 3.13
+source .venv/bin/activate
+uv pip install -e '.[dev]'
 ```
 
-### SQLCipher implementation notes
+If you have direct access, clone `https://github.com/erathaowl/litecli.git` instead
+and skip the extra remote. With pip, activate a virtual environment and use
+`python -m pip install -e '.[dev]'` in the checkout.
+
+## Test a change
+
+```sh
+pytest -q
+tox -e py,sqlean
+ruff check
+ruff format --check
+ty check -v
+```
+
+`tox -e style` applies Ruff fixes and formatting; review the diff before committing.
+Some CLI tests expect `ex` to point to Vim. Check with `readlink -f "$(which ex)"`.
+
+The default tox environments do not install SQLCipher. In a fresh virtual environment,
+run the following from the checkout to exercise the optional drivers:
+
+```sh
+uv pip install -e '.[dev,sqlcipher]'
+pytest -q tests/test_sqlcipher.py tests/test_private.py
+uv pip install -e '.[dev,sqlcipher,sqlean]'
+pytest -q
+```
+
+Use temporary databases and unique test values. Verify that `--private` prevents
+history, audit logs, debug logs and tee recordings even after another session has
+installed logging handlers. Check that `--no-private` restores normal behavior.
+Test both hidden input and `LITECLI_PASSWORD`, including piped SQL without a terminal.
+Never attach real database contents, passwords or sensitive logs to a report.
+
+## SQLCipher implementation notes
 
 Keep driver selection local to `SQLExecute`. Without a key, use sqlean or SQLite.
 With a key, load `sqlcipher3.dbapi2` lazily and call `set_key()` before any SQL.
@@ -85,46 +59,64 @@ Verify `PRAGMA cipher_version` and read `sqlite_master` before replacing the act
 connection. Never interpolate passwords into SQL or fall back to plaintext on failure.
 
 Only the CLI entry point should consume `LITECLI_PASSWORD`, once at encrypted
-startup. Only the foreground CLI should prompt for a password. Reconnects reuse the full
-connection URI and session key. Background completion refreshes must call
+startup. Only the foreground CLI should prompt for a password. Reconnects reuse the
+full connection URI and session key. Background completion refreshes must call
 `SQLExecute.clone()` in the worker thread and close the independent connection
 when finished. Keep `:memory:` refreshes on the owning thread.
 
 Resolve private mode before initializing the session. Use `session_logger` for
 session diagnostics so private queries cannot reach shared logging handlers.
 
-The default test environment skips real SQLCipher integration tests. To run them
-from an activated development environment:
+## Submit a pull request
 
-```bash
-uv pip install -e '.[dev,sqlcipher]'
-pytest -q tests/test_sqlcipher.py tests/test_private.py
+Start from `main`, add focused tests and update the **Unreleased** section of
+[CHANGELOG.md](CHANGELOG.md). Push your topic branch to your fork and
+[open a pull request](https://github.com/erathaowl/litecli/compare) against `erathaowl/litecli:main`.
+Include reproduction steps, the test commands you ran and any limitations.
+
+## Build locally
+
+From the repository root, use a clean `dist/` directory with just one LiteCLI wheel.
+The Docker build takes `dist/` as its context, not the checkout or your local databases.
+
+```sh
+uv build
+uv tool install '.[sqlcipher]'
+docker build -f Dockerfile -t litecli:local dist
+docker run --rm litecli:local --version
+docker run --rm litecli:local --private :memory: -e 'SELECT sqlite_version();'
 ```
 
-To check coexistence with sqlean, install `'.[dev,sqlcipher,sqlean]'` and run
-`pytest -q` directly. The default tox environments do not install SQLCipher.
+## Publish a version (maintainers)
 
-### CLI Tests
+[GitHub Packages](https://github.com/erathaowl/litecli/pkgs/container/litecli) stores
+an executable Linux container, not a pip index. Python wheels and source archives
+are distributed through [GitHub Releases](https://github.com/erathaowl/litecli/releases).
+Neither workflow publishes to PyPI.
 
-Some CLI tests expect the program `ex` to be a symbolic link to `vim`.
+- **Push to `main`:** [publish.yml](.github/workflows/publish.yml) tests with SQLCipher,
+  builds the Python distributions, installs the wheel with SQLCipher in a non-root
+  container, checks the image and publishes `ghcr.io/erathaowl/litecli:edge`.
+- **Push a version tag:** [release.yml](.github/workflows/release.yml) calls the same
+  workflow for the tagged commit, checks the distribution filenames against the tag,
+  publishes the image with that exact tag, then creates a release with generated
+  notes, the wheel and the source archive. Branches, unversioned tags and prerelease
+  suffixes do not trigger a release.
 
-In some systems (e.g. Arch Linux) `ex` is a symbolic link to `vi`, which will
-change the output and therefore make some tests fail.
+Enable GitHub Actions and allow the repository's `GITHUB_TOKEN` to write packages
+and create releases. If the GHCR package already exists, grant this repository
+Actions write access to it. Check the package's visibility after first publication;
+public repository visibility does not automatically make a package public.
 
-You can check this by running:
-```bash
-$ readlink -f $(which ex)
+Before tagging, check that CI passed on the intended `main` commit, move the
+Unreleased notes into a dated version section and commit those changes. The version
+comes from the Git tag via `setuptools-scm`; use three numeric components with no
+leading zeros. Replace the example version with the next unused version:
+
+```sh
+git tag -a v1.2.3 -m 'LiteCLI 1.2.3'
+git push origin v1.2.3
 ```
 
-
-## Coding Style
-
-Litecli uses [ruff](https://docs.astral.sh/ruff/) to format the source code.
-
-To check the style and fix any violations, run:
-
-```bash
-$ tox -e style
-```
-
-Be sure to commit and push any stylistic fixes.
+Check the [Actions runs](https://github.com/erathaowl/litecli/actions), both release
+assets and the matching GHCR tag. Do not move an already published version tag.

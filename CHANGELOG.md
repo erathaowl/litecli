@@ -2,6 +2,7 @@
 
 ### Features
 
+- Publish LiteCLI with SQLCipher to [GitHub Packages](https://github.com/erathaowl/litecli/pkgs/container/litecli) and attach Python distributions to [versioned releases](https://github.com/erathaowl/litecli/releases).
 - Open or create SQLCipher 4 databases with `-E` / `--encrypted` and the optional `sqlcipher` extra.
 - Disable persistent history and session logs with `--private`, the default for encrypted sessions. Use `--no-private` to opt out.
 - Authenticate encrypted sessions without a terminal using `LITECLI_PASSWORD`.
@@ -14,6 +15,10 @@
 
 - Remove the Codex review GitHub Actions workflow.
 - Drop Python 3.9 from test matrices and tooling targets.
+
+---
+
+Earlier entries link to the original issues and pull requests. For new reports, use [erathaowl/litecli](https://github.com/erathaowl/litecli/issues).
 
 ## 1.19.0 - 2026-01-30
 

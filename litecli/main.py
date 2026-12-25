@@ -416,7 +416,7 @@ class LiteCli(object):
                 print(f"SQLCipher {sqlexecute.cipher_version}")
             if self.private:
                 print("Private mode enabled")
-            print("GitHub: https://github.com/dbcli/litecli")
+            print("GitHub: https://github.com/erathaowl/litecli")
 
         def get_message() -> ANSI:
             prompt = self.get_prompt(self.prompt_format)

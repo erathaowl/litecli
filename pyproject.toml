@@ -1,12 +1,11 @@
 [project]
 name = "litecli"
 dynamic = ["version"]
-description = "CLI for SQLite Databases with auto-completion and syntax highlighting."
+description = "SQLite CLI with auto-completion, syntax highlighting, private sessions and optional SQLCipher support."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "BSD" }
 authors = [{ name = "dbcli", email = "litecli-users@googlegroups.com" }]
-urls = { "homepage" = "https://github.com/dbcli/litecli" }
 dependencies = [
     "cli-helpers[styles]>=2.2.1",
     "click>=4.1,!=8.1.*",
@@ -15,6 +14,13 @@ dependencies = [
     "pygments>=1.6",
     "sqlparse>=0.4.4"
 ]
+
+[project.urls]
+Homepage = "https://github.com/erathaowl/litecli"
+Repository = "https://github.com/erathaowl/litecli.git"
+Documentation = "https://github.com/erathaowl/litecli#readme"
+Issues = "https://github.com/erathaowl/litecli/issues"
+Changelog = "https://github.com/erathaowl/litecli/blob/main/CHANGELOG.md"
 
 [build-system]
 requires = [

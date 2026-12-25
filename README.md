@@ -1,64 +1,89 @@
-# litecli
+# LiteCLI
 
-[![GitHub Actions](https://github.com/dbcli/litecli/actions/workflows/ci.yml/badge.svg)](https://github.com/dbcli/litecli/actions/workflows/ci.yml "GitHub Actions")
+[![CI](https://github.com/erathaowl/litecli/actions/workflows/ci.yml/badge.svg)](https://github.com/erathaowl/litecli/actions/workflows/ci.yml)
+[Releases](https://github.com/erathaowl/litecli/releases) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md) · [Issues](https://github.com/erathaowl/litecli/issues)
 
-[Docs](https://litecli.com)
+LiteCLI is a terminal client for SQLite with syntax highlighting, schema-aware
+completion, [private sessions](#private-sessions) and optional [SQLCipher 4](#encrypted-databases-sqlcipher-4) encryption.
 
-A command-line client for SQLite databases that has auto-completion and syntax highlighting.
-
-![Completion](https://raw.githubusercontent.com/dbcli/litecli/refs/heads/main/screenshots/litecli.png)
-![CompletionGif](https://raw.githubusercontent.com/dbcli/litecli/refs/heads/main/screenshots/litecli.gif)
+![Table and column completion](https://raw.githubusercontent.com/erathaowl/litecli/main/screenshots/litecli.png)
+[Watch the completion demo](https://raw.githubusercontent.com/erathaowl/litecli/main/screenshots/litecli.gif)
 
 ## Installation
 
-If you already know how to install python packages, then you can install it via pip:
+Use Python 3.10+ and Git. Choose **one** installation from
+[erathaowl/litecli](https://github.com/erathaowl/litecli). The unqualified package
+name on PyPI and the Homebrew formula may install a different version.
 
-You might need sudo on linux.
+```sh
+# uv: isolated command-line tool, SQLite only
+uv tool install 'litecli @ git+https://github.com/erathaowl/litecli.git'
 
-```
-$ pip install -U litecli[sqlean]
+# uv: SQLite and SQLCipher
+uv tool install 'litecli[sqlcipher] @ git+https://github.com/erathaowl/litecli.git'
+
+# pip: run inside a virtual environment
+python -m pip install 'litecli[sqlcipher] @ git+https://github.com/erathaowl/litecli.git'
 ```
 
-For MacOS users, you can also use Homebrew to install it:
+These URLs select the default branch. For the SQLCipher feature branch before merge,
+append `@feature/sqlcipher-support` after `.git`. To pin a release, append its tag
+instead, for example `@v1.2.3`. Use a tag listed on the [releases page](https://github.com/erathaowl/litecli/releases).
+To replace an existing uv installation, add `--force`. Quote the requirement in Zsh.
 
+Use `[sqlean]` for SQLite extensions, `[ai]` for `\llm`, or combine extras, for
+example `[sqlcipher,sqlean]`. From a local checkout, run `uv tool install '.[sqlcipher]'`.
+
+### Install a release without Git
+
+Download the `.whl` from [GitHub Releases](https://github.com/erathaowl/litecli/releases).
+Replace the example version with the one you downloaded:
+
+```sh
+uv tool install './litecli-1.2.3-py3-none-any.whl[sqlcipher]'
+# Alternatively, inside a virtual environment:
+python -m pip install './litecli-1.2.3-py3-none-any.whl[sqlcipher]'
 ```
-$ brew install litecli
+
+### Run the GitHub Packages image
+
+The [GHCR image](https://github.com/erathaowl/litecli/pkgs/container/litecli) includes
+SQLite and SQLCipher. Use `edge` for the latest successful build of `main`, or a
+published version tag such as `v1.2.3`. The image runs on Linux x86-64.
+
+```sh
+mkdir -p data
+docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD/data:/data" \
+    ghcr.io/erathaowl/litecli:edge -E /data/private.db
 ```
+
+Only files in the mounted directory persist after `--rm`. Mount the directory,
+not just the database, so SQLite can create journal and WAL files. Use `-it` for
+interactive authentication. For batch CSV output, omit `-t` and pass the password
+from the environment with Docker's `-e LITECLI_PASSWORD` before the image name.
 
 ## Usage
 
-```
-$ litecli --help
-
-Usage: litecli [OPTIONS] [DATABASE]
-
-Examples:
-  - litecli sqlite_db_name
+```sh
+litecli --help
+litecli database.db
+litecli --private database.db
+litecli database.db -e 'SELECT sqlite_version();'
 ```
 
-A config file is automatically created at `~/.config/litecli/config` at first launch. For Windows machines a config file is created at `~\AppData\Local\dbcli\litecli\config` at first launch. See the file itself for a description of all available options.
+In the interactive session, try `.tables`, `.schema users` or `help`. Press Tab for
+SQL, table and column completion. Schema changes trigger a refresh; use `rehash`
+after another program changes the database. Use `.open other.db` to switch and
+`.exit` or Ctrl-D to quit.
+
+On first launch LiteCLI creates `~/.config/litecli/config` (or `$XDG_CONFIG_HOME/litecli/config`)
+on Linux and `%LOCALAPPDATA%\dbcli\litecli\config` on Windows. Use `--liteclirc PATH`
+to select another [configuration file](litecli/liteclirc).
 
 ## Encrypted databases (SQLCipher 4)
 
-SQLCipher is optional. `litecli database.db` still uses SQLite (or sqlean if installed).
-For a release that includes this feature, install with either:
-
-```sh
-uv tool install 'litecli[sqlcipher]'
-pip install 'litecli[sqlcipher]'
-```
-
-From the fork, once the change is on its default branch:
-
-```sh
-uv tool install 'litecli[sqlcipher] @ git+https://github.com/erathaowl/litecli.git'
-```
-
-From a local checkout (tested on Linux):
-
-```sh
-uv tool install '.[sqlcipher]'
-```
+Install the [SQLCipher extra](#installation) to use `-E` or `--encrypted`.
+Without that option, LiteCLI still uses SQLite (or sqlean when installed).
 
 Open an existing encrypted database or create one with the same command:
 
@@ -135,6 +160,4 @@ sessions may record SQL statements and sensitive database content. Private mode
 does not control shell history, terminal scrollback, tmux history or temporary files
 created by external editors. It does not encrypt a plaintext database.
 
-## Docs
-
-Visit: [litecli.com/features](https://litecli.com/features)
+See the [development and release guide](CONTRIBUTING.md) for testing and publishing instructions.

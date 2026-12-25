@@ -1,6 +1,8 @@
-* [ ] Change to use ruff
-* [ ] Automate the release process via GH actions. [Article](https://simonwillison.net/2024/Jan/16/python-lib-pypi/)
+# LiteCLI backlog
 
-* [] Sort by frecency.
-* [] Add completions when an attach database command is run.
-* [] Add behave tests.
+See [open issues](https://github.com/erathaowl/litecli/issues) for current work and
+[CONTRIBUTING.md](CONTRIBUTING.md) for Ruff, driver tests and release automation.
+
+* [ ] Sort by frecency.
+* [ ] Add completions when an attach database command is run.
+* [ ] Add behave tests.

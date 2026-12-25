@@ -1,84 +1,64 @@
-name: Publish Python Package
+name: Publish LiteCLI to GitHub Packages
 
 on:
-  release:
-    types: [created]
+  push:
+    branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
+  packages: write
 
 jobs:
-  test:
+  package:
     runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
-
     steps:
-    - uses: actions/checkout@v4
-    - uses: astral-sh/setup-uv@v1
-      with:
-        version: "latest"
+      - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        with:
+          fetch-depth: 0 # setuptools-scm needs tags and history
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@d9e0f98d3fc6adb07d1e3d37f3043649ddad06a1 # v6.5.0
 
-    - name: Set up Python ${{ matrix.python-version }}
-      uses: actions/setup-python@v5
-      with:
-        python-version: ${{ matrix.python-version }}
+      - name: Test with SQLCipher
+        run: |
+          uv sync --python 3.13 --extra dev --extra sqlcipher
+          uv run --no-sync python -c 'from sqlcipher3.dbapi2 import Connection; assert Connection.set_key'
+          uv run --no-sync pytest -q
 
-    - name: Install dependencies
-      run: uv sync --all-extras -p ${{ matrix.python-version }}
+      - name: Build Python distributions
+        run: |
+          uv build
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            version=${GITHUB_REF_NAME#v}
+            test -f "dist/litecli-$version-py3-none-any.whl"
+            test -f "dist/litecli-$version.tar.gz"
+          fi
 
-    - name: Run unit tests
-      run: uv run tox -e py${{ matrix.python-version }}
+      - name: Save distributions for the release
+        if: github.ref_type == 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: python-packages
+          path: |
+            dist/*.whl
+            dist/*.tar.gz
+          if-no-files-found: error
 
-    - name: Run Style Checks
-      run: uv run tox -e style
+      - name: Build and test the container
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          tag=edge
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then tag=$GITHUB_REF_NAME; fi
+          docker build -f Dockerfile -t "$image:$tag" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" dist
+          docker run --rm "$image:$tag" --version
+          docker run --rm --entrypoint python "$image:$tag" -c 'from sqlcipher3.dbapi2 import Connection; assert Connection.set_key'
+          echo "IMAGE=$image:$tag" >> "$GITHUB_ENV"
 
-  build:
-    runs-on: ubuntu-latest
-    needs: [test]
-
-    strategy:
-      matrix:
-        python-version: ["3.13"]
-
-    steps:
-    - uses: actions/checkout@v4
-    - uses: astral-sh/setup-uv@v1
-      with:
-        version: "latest"
-
-    - name: Set up Python
-      uses: actions/setup-python@v5
-      with:
-        python-version: ${{ matrix.python-version }}
-
-    - name: Install dependencies
-      run: uv sync --all-extras -p ${{ matrix.python-version }}
-
-    - name: Build
-      run: uv build
-
-    - name: Store the distribution packages
-      uses: actions/upload-artifact@v4
-      with:
-        name: python-packages
-        path: dist/
-
-  publish:
-    name: Publish to PyPI
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/')
-    needs: [build]
-    environment: release
-    permissions:
-      id-token: write
-    steps:
-    - name: Download distribution packages
-      uses: actions/download-artifact@v4
-      with:
-        name: python-packages
-        path: dist/
-    - name: Publish to PyPI
-      uses: pypa/gh-action-pypi-publish@release/v1
+      - name: Publish to GHCR
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE"

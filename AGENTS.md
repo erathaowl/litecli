@@ -8,9 +8,11 @@
 
 ## Build, Test, and Development Commands
 - Create env: `python -m venv .venv && source .venv/bin/activate`.
-- Install dev deps: `pip install -e .[dev]`.
+- Install dev deps from the [repository checkout](https://github.com/erathaowl/litecli): `uv pip install -e '.[dev]'`.
 - Run all tests + coverage: `tox`.
 - Extra tests with SQLean: `tox -e sqlean` (installs `[sqlean]` extras).
+- SQLCipher and private sessions: `uv pip install -e '.[dev,sqlcipher]'` then `pytest -q tests/test_sqlcipher.py tests/test_private.py`. Add `sqlean` to the extras to test both drivers.
+- Build the wheel and source distribution: `uv build`. See `CONTRIBUTING.md` for the GHCR image and tagged release workflows.
 - Run tests directly: `pytest -q` or focused: `pytest -k keyword`.
 - Launch CLI locally: `litecli path/to.db`.
 
@@ -54,3 +56,4 @@
 ## Security & Configuration Tips
 - Do not commit local databases or secrets. Use files under `tests/data/` for fixtures.
 - User settings live outside the repo; document defaults by editing `litecli/liteclirc`.
+- `-E` defaults to private mode. Keep session logs and history off disk in private mode, including during completion refreshes. Only consume `LITECLI_PASSWORD` at encrypted startup.
