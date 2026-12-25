@@ -4,6 +4,8 @@ from collections import namedtuple
 from enum import Enum
 from typing import Any, Callable, cast
 
+from litecli.config import session_logger
+
 from . import export
 
 log = logging.getLogger(__name__)
@@ -123,7 +125,7 @@ def register_special_command(
 
 
 @export
-def execute(cur: Any, sql: str) -> list[tuple[Any, ...]]:
+def execute(cur: Any, sql: str, *, private: bool = False) -> list[tuple[Any, ...]]:
     """Execute a special command and return the results. If the special command
     is not supported a KeyError will be raised.
     """
@@ -139,15 +141,19 @@ def execute(cur: Any, sql: str) -> list[tuple[Any, ...]]:
         if special_cmd.case_sensitive:
             raise CommandNotFound("Command not found: %s" % command)
 
+    if private and special_cmd.command in (".output", "notee"):
+        raise RuntimeError("Session recording is disabled in private mode.")
+
+    options = {"log": session_logger(__name__, True)} if private else {}
     if special_cmd.arg_type == NO_QUERY:
         return cast(list[tuple[Any, ...]], special_cmd.handler())
     elif special_cmd.arg_type == PARSED_QUERY:
         return cast(
             list[tuple[Any, ...]],
-            special_cmd.handler(cur=cur, arg=arg, verbose=(verbosity == Verbosity.VERBOSE)),
+            special_cmd.handler(cur=cur, arg=arg, verbose=(verbosity == Verbosity.VERBOSE), **options),
         )
     elif special_cmd.arg_type == RAW_QUERY:
-        return cast(list[tuple[Any, ...]], special_cmd.handler(cur=cur, query=sql))
+        return cast(list[tuple[Any, ...]], special_cmd.handler(cur=cur, query=sql, **options))
 
     raise CommandNotFound(f"Command type not found: {command}")
 

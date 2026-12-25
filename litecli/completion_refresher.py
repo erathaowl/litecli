@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import threading
 from collections import OrderedDict
-from typing import Callable, cast
+from typing import Callable
 
 from .packages.special.main import COMMANDS
 from .sqlcompleter import SQLCompleter
@@ -14,7 +14,8 @@ class CompletionRefresher(object):
 
     def __init__(self) -> None:
         self._completer_thread: threading.Thread | None = None
-        self._restart_refresh = threading.Event()
+        self._lock = threading.Lock()
+        self._pending: tuple[SQLExecute, Callable | list[Callable], dict] | None = None
 
     def refresh(
         self,
@@ -36,24 +37,26 @@ class CompletionRefresher(object):
         if completer_options is None:
             completer_options = {}
 
-        if self.is_refreshing():
-            self._restart_refresh.set()
-            return [(None, None, None, "Auto-completion refresh restarted.")]
-        else:
+        with self._lock:
             if executor.dbname == ":memory:":
-                # if DB is memory, needed to use same connection
-                # So can't use same connection with different thread
-                self._bg_refresh(executor, callbacks, completer_options)
-                return [(None, None, None, "Auto-completion refresh started in the background.")]
+                # Only the owning thread can inspect this connection.
+                self._completer_thread = None
+                self._pending = None
+                completer = self._populate(executor, completer_options)
+                for callback in [callbacks] if callable(callbacks) else callbacks:
+                    callback(completer)
+            elif self.is_refreshing():
+                self._pending = (executor, callbacks, completer_options)
+                return [(None, None, None, "Auto-completion refresh restarted.")]
             else:
                 self._completer_thread = threading.Thread(
                     target=self._bg_refresh,
                     args=(executor, callbacks, completer_options),
                     name="completion_refresh",
+                    daemon=True,
                 )
-                self._completer_thread.daemon = True
                 self._completer_thread.start()
-                return [(None, None, None, "Auto-completion refresh started in the background.")]
+        return [(None, None, None, "Auto-completion refresh started in the background.")]
 
     def is_refreshing(self) -> bool:
         return bool(self._completer_thread and self._completer_thread.is_alive())
@@ -64,39 +67,36 @@ class CompletionRefresher(object):
         callbacks: Callable | list[Callable],
         completer_options: dict,
     ) -> None:
-        completer = SQLCompleter(**completer_options)
+        while True:
+            connection = sqlexecute.conn
+            executor = None
+            try:
+                executor = sqlexecute.clone()
+                completer = self._populate(executor, completer_options)
+            except (sqlexecute.driver.Error, RuntimeError, OSError, ValueError) as exc:
+                sqlexecute.logger.warning("Completion refresh failed: %s", exc)
+                completer = None
+            finally:
+                if executor is not None and executor.conn is not None:
+                    executor.conn.close()
+            with self._lock:
+                if self._completer_thread is not threading.current_thread():
+                    return
+                if self._pending is not None:
+                    sqlexecute, callbacks, completer_options = self._pending
+                    self._pending = None
+                    continue
+                if completer is not None and connection is sqlexecute.conn:
+                    for callback in [callbacks] if callable(callbacks) else callbacks:
+                        callback(completer)
+                self._completer_thread = None
+                return
 
-        e = sqlexecute
-        if e.dbname == ":memory:":
-            # if DB is memory, needed to use same connection
-            executor = sqlexecute
-        else:
-            # Create a new sqlexecute method to populate the completions.
-            executor = SQLExecute(e.dbname)
-
-        # If callbacks is a single function then push it into a list.
-        if callable(callbacks):
-            callbacks_list: list[Callable] = [callbacks]
-        else:
-            callbacks_list = list(cast(list[Callable], callbacks))
-
-        while 1:
-            for refresher in self.refreshers.values():
-                refresher(completer, executor)
-                if self._restart_refresh.is_set():
-                    self._restart_refresh.clear()
-                    break
-            else:
-                # Break out of while loop if the for loop finishes naturally
-                # without hitting the break statement.
-                break
-
-            # Start over the refresh from the beginning if the for loop hit the
-            # break statement.
-            continue
-
-        for callback in callbacks_list:
-            callback(completer)
+    def _populate(self, executor: SQLExecute, options: dict) -> SQLCompleter:
+        completer = SQLCompleter(private=executor.private, **options)
+        for refresh in self.refreshers.values():
+            refresh(completer, executor)
+        return completer
 
 
 def refresher(name: str, refreshers: dict[str, Callable] = CompletionRefresher.refreshers) -> Callable:

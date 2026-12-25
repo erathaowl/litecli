@@ -264,7 +264,7 @@ def ensure_litecli_template(replace: bool = False) -> None:
 
 
 @export
-def handle_llm(text: str, cur: DBCursor) -> tuple[str, str, float]:
+def handle_llm(text: str, cur: DBCursor, *, private: bool = False) -> tuple[str, str, float]:
     """This function handles the special command `\\llm`.
 
     If it deals with a question that results in a SQL query then it will return
@@ -348,7 +348,7 @@ def handle_llm(text: str, cur: DBCursor) -> tuple[str, str, float]:
         ensure_litecli_template()
         # Measure end-to-end LLM command invocation (schema gathering and LLM call)
         start = time()
-        result, sql, prompt_text = sql_using_llm(cur=cur, question=arg, verbose=is_verbose)
+        result, sql, prompt_text = sql_using_llm(cur=cur, question=arg, verbose=is_verbose, private=private)
         end = time()
         context = "" if is_succinct else result
         if is_verbose and prompt_text is not None:
@@ -375,6 +375,7 @@ def sql_using_llm(
     cur: DBCursor,
     question: str | None = None,
     verbose: bool = False,
+    private: bool = False,
 ) -> tuple[str, str, str | None]:
     if cur is None:
         raise RuntimeError("Connect to a datbase and try again.")
@@ -390,11 +391,13 @@ def sql_using_llm(
     """
     click.echo("Preparing schema information to feed the llm")
     sample_row_query = "SELECT * FROM {table} LIMIT 1"
-    log.debug(schema_query)
+    if not private:
+        log.debug(schema_query)
     cur.execute(schema_query)
     db_schema = "\n".join([x for (x,) in cur.fetchall()])
 
-    log.debug(tables_query)
+    if not private:
+        log.debug(tables_query)
     cur.execute(tables_query)
     sample_data = {}
     for (table,) in cur.fetchall():

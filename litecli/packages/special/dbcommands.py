@@ -30,6 +30,7 @@ def list_tables(
     arg: str | None = None,
     arg_type: int = PARSED_QUERY,
     verbose: bool = False,
+    log: logging.Logger = log,
 ) -> list[tuple]:
     if arg:
         args: tuple[str, ...] = ("{0}%".format(arg),)
@@ -77,6 +78,7 @@ def list_views(
     arg: str | None = None,
     arg_type: int = PARSED_QUERY,
     verbose: bool = False,
+    log: logging.Logger = log,
 ) -> list[tuple]:
     if arg:
         args: tuple[str, ...] = ("{0}%".format(arg),)
@@ -110,7 +112,7 @@ def list_views(
     arg_type=PARSED_QUERY,
     case_sensitive=True,
 )
-def show_schema(cur: DBCursor, arg: str | None = None, **_: Any) -> list[tuple]:
+def show_schema(cur: DBCursor, arg: str | None = None, log: logging.Logger = log, **_: Any) -> list[tuple]:
     if arg:
         args: tuple[str, ...] = (arg,)
         query = """
@@ -146,7 +148,7 @@ def show_schema(cur: DBCursor, arg: str | None = None, **_: Any) -> list[tuple]:
     case_sensitive=True,
     aliases=("\\l",),
 )
-def list_databases(cur: DBCursor, **_: Any) -> list[tuple]:
+def list_databases(cur: DBCursor, log: logging.Logger = log, **_: Any) -> list[tuple]:
     query = "PRAGMA database_list"
     log.debug(query)
     cur.execute(query)
@@ -170,6 +172,7 @@ def list_indexes(
     arg: str | None = None,
     arg_type: int = PARSED_QUERY,
     verbose: bool = False,
+    log: logging.Logger = log,
 ) -> list[tuple]:
     if arg:
         args: tuple[str, ...] = ("{0}%".format(arg),)
@@ -205,7 +208,7 @@ def list_indexes(
     aliases=("\\s",),
     case_sensitive=True,
 )
-def status(cur: DBCursor, **_: Any) -> list[tuple]:
+def status(cur: DBCursor, log: logging.Logger = log, **_: Any) -> list[tuple]:
     # Create output buffers.
     footer = []
     footer.append("--------------")
@@ -265,7 +268,7 @@ def load_extension(cur: DBCursor, arg: str, **_: Any) -> list[tuple]:
     case_sensitive=True,
     aliases=("\\d", "desc"),
 )
-def describe(cur: DBCursor, arg: str | None, **_: Any) -> list[tuple]:
+def describe(cur: DBCursor, arg: str | None, log: logging.Logger = log, **_: Any) -> list[tuple]:
     if arg:
         query = """
             PRAGMA table_info({})
@@ -292,7 +295,7 @@ def describe(cur: DBCursor, arg: str | None, **_: Any) -> list[tuple]:
     arg_type=PARSED_QUERY,
     case_sensitive=True,
 )
-def import_file(cur: DBCursor, arg: str | None = None, **_: Any) -> list[tuple]:
+def import_file(cur: DBCursor, arg: str | None = None, log: logging.Logger = log, **_: Any) -> list[tuple]:
     def split(s: str) -> list[str]:
         # this is a modification of shlex.split function, just to make it support '`',
         # because table name might contain '`' character.

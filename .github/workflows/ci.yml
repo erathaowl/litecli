@@ -29,19 +29,20 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
-        run: uv sync --all-extras -p ${{ matrix.python-version }}
+        run: uv sync --extra dev --extra ai --extra sqlean -p ${{ matrix.python-version }}
 
       - name: Run unit tests
         run: uv run tox -e py${{ matrix.python-version }}
 
-  tests-no-extras:
-    name: Tests Without Extras
+  tests-drivers:
+    name: Driver tests (${{ matrix.extras || 'default' }})
     runs-on: ubuntu-latest
 
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.13"]   # Just the latest version
+        python-version: ["3.13"]
+        extras: ["", "--extra sqlcipher", "--extra sqlcipher --extra sqlean"]
 
     steps:
       - uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
@@ -56,7 +57,11 @@ jobs:
           python-version: ${{ matrix.python-version }}
 
       - name: Install dependencies
-        run: uv sync --extra dev -p ${{ matrix.python-version }}
+        run: uv sync --extra dev ${{ matrix.extras }} -p ${{ matrix.python-version }}
 
-      - name: Run unit tests
-        run: uv run tox -e py${{ matrix.python-version }}
+      - name: Verify native SQLCipher is available
+        if: contains(matrix.extras, 'sqlcipher')
+        run: uv run --no-sync python -c 'from sqlcipher3.dbapi2 import Connection; assert Connection.set_key'
+
+      - name: Run unit tests with installed drivers
+        run: uv run --no-sync pytest -q

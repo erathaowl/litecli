@@ -84,12 +84,26 @@ def test_refresh_with_callbacks(refresher):
 
     """
     callbacks = [Mock()]
-    sqlexecute_class = Mock()
     sqlexecute = Mock()
+    refresher.refreshers = {}
+    refresher.refresh(sqlexecute, callbacks)
+    thread = refresher._completer_thread
+    if thread:
+        thread.join(5)
+    callbacks[0].assert_called_once()
+    sqlexecute.clone.return_value.conn.close.assert_called_once()
+    sqlexecute.conn.close.assert_not_called()
 
-    with patch("litecli.completion_refresher.SQLExecute", sqlexecute_class):
-        # Set refreshers to 0: we're not testing refresh logic here
-        refresher.refreshers = {}
-        refresher.refresh(sqlexecute, callbacks)
-        time.sleep(1)  # Wait for the thread to work.
-        assert callbacks[0].call_count == 1
+
+def test_failed_refresh_closes_temporary_connection(refresher):
+    executor = Mock()
+    executor.driver.Error = RuntimeError
+    callback = Mock()
+    refresher.refreshers = {"fail": Mock(side_effect=RuntimeError("refresh failed"))}
+    refresher.refresh(executor, callback)
+    thread = refresher._completer_thread
+    if thread:
+        thread.join(5)
+    callback.assert_not_called()
+    executor.clone.return_value.conn.close.assert_called_once()
+    executor.conn.close.assert_not_called()
