@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Breaking Changes
+
+- Require Python 3.14 or newer for LiteCLI and update the Docker image to Python 3.14.
+
 ### Features
 
 - Publish LiteCLI with SQLCipher to [GitHub Packages](https://github.com/erathaowl/litecli/pkgs/container/litecli) and attach Python distributions to [versioned releases](https://github.com/erathaowl/litecli/releases).
@@ -13,6 +17,7 @@
 
 ### Internal
 
+- Update runtime, optional, build and development dependencies, refresh GitHub Actions and lock CI dependencies with uv.
 - Remove the Codex review GitHub Actions workflow.
 - Drop Python 3.9 from test matrices and tooling targets.
 

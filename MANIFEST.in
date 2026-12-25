@@ -6,3 +6,4 @@ recursive-include tests *.txt
 recursive-include tests *.csv
 recursive-include tests liteclirc
 recursive-include litecli AUTHORS
+global-exclude *.db

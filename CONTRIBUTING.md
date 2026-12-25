@@ -5,7 +5,7 @@ See the [user guide](README.md) for SQLite, SQLCipher, private sessions and Dock
 
 ## Set up a checkout
 
-Use Git, uv and Python 3.10 or newer. To contribute from a personal fork, [create it
+Use Git, uv 0.14.0 or newer and Python 3.14. To contribute from a personal fork, [create it
 on GitHub](https://github.com/erathaowl/litecli/fork), then replace `YOUR_USER` below:
 
 ```sh
@@ -13,9 +13,8 @@ git clone https://github.com/YOUR_USER/litecli.git
 cd litecli
 git remote add upstream https://github.com/erathaowl/litecli.git
 git switch -c my-change
-uv venv --python 3.13
+uv sync --locked --extra dev
 source .venv/bin/activate
-uv pip install -e '.[dev]'
 ```
 
 If you have direct access, clone `https://github.com/erathaowl/litecli.git` instead
@@ -35,15 +34,21 @@ ty check -v
 `tox -e style` applies Ruff fixes and formatting; review the diff before committing.
 Some CLI tests expect `ex` to point to Vim. Check with `readlink -f "$(which ex)"`.
 
-The default tox environments do not install SQLCipher. In a fresh virtual environment,
-run the following from the checkout to exercise the optional drivers:
+The default tox environments do not install SQLCipher. To exercise the optional
+drivers with the same Python and package versions as CI, use the repository's
+`.python-version` and `uv.lock`:
 
 ```sh
-uv pip install -e '.[dev,sqlcipher]'
+uv sync --locked --extra dev --extra sqlcipher
 pytest -q tests/test_sqlcipher.py tests/test_private.py
-uv pip install -e '.[dev,sqlcipher,sqlean]'
+uv sync --locked --all-extras
 pytest -q
 ```
+
+When updating dependencies, run `uv lock --upgrade`, review `uv.lock` and run the
+full driver matrix. Commit dependency changes together with the lockfile. The
+lockfile applies to development and CI; wheel users resolve the requirements in
+`pyproject.toml`.
 
 Use temporary databases and unique test values. Verify that `--private` prevents
 history, audit logs, debug logs and tee recordings even after another session has

@@ -42,7 +42,7 @@ def suggest_type(full_text: str, text_before_cursor: str) -> list[dict[str, Any]
                     identifier = p.tokens[0]
         else:
             parsed = sqlparse.parse(text_before_cursor)
-    except (TypeError, AttributeError):
+    except TypeError, AttributeError:
         return [{"type": "keyword"}]
 
     if len(parsed) > 1:
