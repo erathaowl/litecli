@@ -1,12 +1,23 @@
 from __future__ import annotations
 
 import errno
+import logging
 import os
 import platform
 import shutil
 from os.path import dirname, exists, expanduser
 
 from configobj import ConfigObj
+
+
+def session_logger(name: str, private: bool) -> logging.Logger:
+    if not private:
+        return logging.getLogger(name)
+    # Stay outside the shared logger hierarchy, including previously installed handlers.
+    logger = logging.Logger(name)  # noqa: LOG001 - getLogger would share state with non-private sessions
+    logger.disabled = True
+    logger.propagate = False
+    return logger
 
 
 def config_location() -> str:

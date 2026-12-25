@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 from collections import Counter
 from re import compile, escape
 from typing import Any, Collection, Generator, Iterable, Literal, Sequence
@@ -8,13 +7,12 @@ from typing import Any, Collection, Generator, Iterable, Literal, Sequence
 from prompt_toolkit.completion import CompleteEvent, Completer, Completion
 from prompt_toolkit.completion.base import Document
 
+from .config import session_logger
 from .packages.completion_engine import suggest_type
 from .packages.filepaths import complete_path, parse_path, suggest_path
 from .packages.parseutils import LAST_WORD_INCLUDE_TYPE, last_word
 from .packages.special import llm
 from .packages.special.iocommands import favoritequeries
-
-_logger = logging.getLogger(__name__)
 
 
 class SQLCompleter(Completer):
@@ -255,7 +253,10 @@ class SQLCompleter(Completer):
         "TRIM",
     ]
 
-    def __init__(self, supported_formats: Iterable[str] = (), keyword_casing: Literal["upper", "lower", "auto"] = "auto"):
+    def __init__(
+        self, supported_formats: Iterable[str] = (), keyword_casing: Literal["upper", "lower", "auto"] = "auto", private: bool = False
+    ):
+        self.logger = session_logger(__name__, private)
         super(self.__class__, self).__init__()
         self.reserved_words: set[str] = set()
         for x in self.keywords:
@@ -322,7 +323,7 @@ class SQLCompleter(Completer):
         try:
             data = [self.escaped_names(d) for d in data]
         except Exception:
-            _logger.exception("Failed to get relation names.")
+            self.logger.exception("Failed to get relation names.")
             data = []
 
         # dbmetadata['tables'][$schema_name][$table_name] should be a list of
@@ -332,7 +333,7 @@ class SQLCompleter(Completer):
             try:
                 metadata[self.dbname][relname[0]] = ["*"]
             except KeyError:
-                _logger.error(
+                self.logger.error(
                     "%r %r listed in unrecognized schema %r",
                     kind,
                     relname[0],
@@ -354,7 +355,7 @@ class SQLCompleter(Completer):
         try:
             column_data = [self.escaped_names(d) for d in column_data]
         except Exception:
-            _logger.exception("Failed to get column names.")
+            self.logger.exception("Failed to get column names.")
             column_data = []
 
         metadata = self.dbmetadata[kind]
@@ -370,7 +371,7 @@ class SQLCompleter(Completer):
         try:
             func_data = [self.escaped_names(d) for d in func_data]
         except Exception:
-            _logger.exception("Failed to get function names.")
+            self.logger.exception("Failed to get function names.")
             func_data = []
 
         # dbmetadata['functions'][$schema_name][$function_name] should return
@@ -451,11 +452,11 @@ class SQLCompleter(Completer):
         suggestions = suggest_type(document.text, document.text_before_cursor)
 
         for suggestion in suggestions:
-            _logger.debug("Suggestion type: %r", suggestion["type"])
+            self.logger.debug("Suggestion type: %r", suggestion["type"])
 
             if suggestion["type"] == "column":
                 tables = suggestion["tables"]
-                _logger.debug("Completion column scope: %r", tables)
+                self.logger.debug("Completion column scope: %r", tables)
                 scoped_cols = self.populate_scoped_cols(tables)
                 if suggestion.get("drop_unique"):
                     # drop_unique is used for 'tb11 JOIN tbl2 USING (...'

@@ -3,6 +3,8 @@
 ### Features
 
 - Open or create SQLCipher 4 databases with `-E` / `--encrypted` and the optional `sqlcipher` extra.
+- Disable persistent history and session logs with `--private`, the default for encrypted sessions. Use `--no-private` to opt out.
+- Authenticate encrypted sessions without a terminal using `LITECLI_PASSWORD`.
 
 ### Bug Fixes
 

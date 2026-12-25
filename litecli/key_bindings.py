@@ -1,5 +1,4 @@
 from __future__ import annotations
-import logging
 from typing import Any
 
 from prompt_toolkit.enums import EditingMode
@@ -7,11 +6,10 @@ from prompt_toolkit.filters import completion_is_selected
 from prompt_toolkit.key_binding import KeyBindings
 from prompt_toolkit.key_binding.key_processor import KeyPressEvent
 
-_logger = logging.getLogger(__name__)
-
 
 def cli_bindings(cli: Any) -> KeyBindings:
     """Custom key bindings for cli."""
+    _logger = cli.logger
     kb = KeyBindings()
 
     @kb.add("f3")

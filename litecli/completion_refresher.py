@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 import threading
 from collections import OrderedDict
 from typing import Callable
@@ -75,7 +74,7 @@ class CompletionRefresher(object):
                 executor = sqlexecute.clone()
                 completer = self._populate(executor, completer_options)
             except (sqlexecute.driver.Error, RuntimeError, OSError, ValueError) as exc:
-                logging.getLogger(__name__).warning("Completion refresh failed: %s", exc)
+                sqlexecute.logger.warning("Completion refresh failed: %s", exc)
                 completer = None
             finally:
                 if executor is not None and executor.conn is not None:
@@ -94,7 +93,7 @@ class CompletionRefresher(object):
                 return
 
     def _populate(self, executor: SQLExecute, options: dict) -> SQLCompleter:
-        completer = SQLCompleter(**options)
+        completer = SQLCompleter(private=executor.private, **options)
         for refresh in self.refreshers.values():
             refresh(completer, executor)
         return completer

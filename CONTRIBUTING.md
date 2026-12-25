@@ -77,6 +77,33 @@ hasn't broken any existing functionality. To run the tests, just type in:
 $ tox
 ```
 
+### SQLCipher implementation notes
+
+Keep driver selection local to `SQLExecute`. Without a key, use sqlean or SQLite.
+With a key, load `sqlcipher3.dbapi2` lazily and call `set_key()` before any SQL.
+Verify `PRAGMA cipher_version` and read `sqlite_master` before replacing the active
+connection. Never interpolate passwords into SQL or fall back to plaintext on failure.
+
+Only the CLI entry point should consume `LITECLI_PASSWORD`, once at encrypted
+startup. Only the foreground CLI should prompt for a password. Reconnects reuse the full
+connection URI and session key. Background completion refreshes must call
+`SQLExecute.clone()` in the worker thread and close the independent connection
+when finished. Keep `:memory:` refreshes on the owning thread.
+
+Resolve private mode before initializing the session. Use `session_logger` for
+session diagnostics so private queries cannot reach shared logging handlers.
+
+The default test environment skips real SQLCipher integration tests. To run them
+from an activated development environment:
+
+```bash
+uv pip install -e '.[dev,sqlcipher]'
+pytest -q tests/test_sqlcipher.py tests/test_private.py
+```
+
+To check coexistence with sqlean, install `'.[dev,sqlcipher,sqlean]'` and run
+`pytest -q` directly. The default tox environments do not install SQLCipher.
+
 ### CLI Tests
 
 Some CLI tests expect the program `ex` to be a symbolic link to `vim`.

@@ -122,7 +122,8 @@ def test_reject_plaintext(tmp_path, cipher):
     assert path.read_bytes() == original
 
 
-def test_cli_batch(tmp_path, cipher, caplog):
+def test_cli_batch(tmp_path, cipher, caplog, monkeypatch):
+    monkeypatch.delenv("LITECLI_PASSWORD", raising=False)
     runner = CliRunner()
     path = str(tmp_path / "cli.db")
     result = runner.invoke(cli, ["--encrypted", path, "-e", "SELECT 42 AS answer"], input=f"{PASSWORD}\n{PASSWORD}\n")

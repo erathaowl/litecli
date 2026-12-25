@@ -25,7 +25,7 @@ from prompt_toolkit.document import Document
 from prompt_toolkit.enums import DEFAULT_BUFFER, EditingMode
 from prompt_toolkit.filters import HasFocus, IsDone
 from prompt_toolkit.formatted_text import ANSI
-from prompt_toolkit.history import FileHistory
+from prompt_toolkit.history import FileHistory, InMemoryHistory
 from prompt_toolkit.layout.processors import (
     ConditionalProcessor,
     HighlightMatchingBracketProcessor,
@@ -38,7 +38,7 @@ from .clibuffer import cli_is_multiline
 from .clistyle import style_factory, style_factory_output
 from .clitoolbar import create_toolbar_tokens_func
 from .completion_refresher import CompletionRefresher
-from .config import config_location, ensure_dir_exists, get_config
+from .config import config_location, ensure_dir_exists, get_config, session_logger
 from .key_bindings import cli_bindings
 from .lexer import LiteCliLexer
 from .packages import special
@@ -49,9 +49,13 @@ from .sqlcompleter import SQLCompleter
 from .sqlexecute import SQLExecute, needs_initialization, sqlcipher_driver
 
 
-def database_password(database: str | None) -> str:
+def database_password(database: str | None, password: str | None = None) -> str:
     if not database:
         raise ValueError("Encrypted mode requires a database file.")
+    if password is not None:
+        if not password:
+            raise ValueError("Database password cannot be empty.")
+        return password
     sqlcipher_driver()
     confirm_password = needs_initialization(database)
 
@@ -62,7 +66,7 @@ def database_password(database: str | None) -> str:
             try:
                 return click.prompt(label, hide_input=True, err=True, default="", show_default=False)
             except GetPassWarning:
-                raise RuntimeError("An interactive terminal is required for the database password.") from None
+                raise RuntimeError("Encrypted database requires a password. Set LITECLI_PASSWORD or use an interactive terminal.") from None
             except click.Abort:
                 raise RuntimeError("Database password prompt cancelled.") from None
 
@@ -92,9 +96,14 @@ class LiteCli(object):
         auto_vertical_output: bool = False,
         warn: bool | None = None,
         liteclirc: str | None = None,
+        private: bool = False,
     ) -> None:
+        self.private = private
+        self.logger = session_logger(__name__, private)
         self.sqlexecute = sqlexecute
-        self.logfile: TextIO | Literal[False] | None = logfile
+        if private and sqlexecute is not None:
+            sqlexecute.set_private(True)
+        self.logfile: TextIO | Literal[False] | None = None if private else logfile
 
         # Load config.
         c = self.config = get_config(liteclirc)
@@ -109,7 +118,7 @@ class LiteCli(object):
         self.less_chatty = c["main"].as_bool("less_chatty")
         self.show_bottom_toolbar = c["main"].as_bool("show_bottom_toolbar")
         self.cli_style = c["colors"]
-        self.output_style = style_factory_output(self.syntax_style, self.cli_style)
+        self.output_style = style_factory_output(self.syntax_style, self.cli_style, private=private)
         self.wider_completion_menu = c["main"].as_bool("wider_completion_menu")
         self.autocompletion = c["main"].as_bool("autocompletion")
         c_dest_warning = c["main"].as_bool("destructive_warning")
@@ -120,7 +129,7 @@ class LiteCli(object):
         self.auto_vertical_output = auto_vertical_output or c["main"].as_bool("auto_vertical_output")
 
         # audit log
-        if self.logfile is None and "audit_log" in c["main"]:
+        if not private and self.logfile is None and "audit_log" in c["main"]:
             try:
                 self.logfile = open(os.path.expanduser(c["main"]["audit_log"]), "a")
             except (IOError, OSError):
@@ -138,8 +147,8 @@ class LiteCli(object):
 
         self.completion_refresher = CompletionRefresher()
 
-        self.logger = logging.getLogger(__name__)
-        self.initialize_logging()
+        if not private:
+            self.initialize_logging()
 
         prompt_cnf = self.read_my_cnf_files(["prompt"])["prompt"]
         self.prompt_format = prompt or prompt_cnf or c["main"]["prompt"] or self.default_prompt
@@ -152,6 +161,7 @@ class LiteCli(object):
         self.completer = SQLCompleter(
             supported_formats=self.formatter.supported_formats,
             keyword_casing=keyword_casing,
+            private=private,
         )
         self._completer_lock = threading.Lock()
 
@@ -324,7 +334,7 @@ class LiteCli(object):
 
         return {x: get(x) for x in keys}
 
-    def connect(self, database: str | None = "", *, encrypted: bool = False) -> None:
+    def connect(self, database: str | None = "", *, encrypted: bool = False, password: str | None = None) -> None:
         cnf: dict[str, str | None] = {"database": None}
 
         cnf = self.read_my_cnf_files(cnf.keys())
@@ -334,8 +344,8 @@ class LiteCli(object):
         db_value: str | None = database or cnf["database"]
 
         try:
-            key = database_password(db_value) if encrypted else None
-            self.sqlexecute = SQLExecute(db_value, key=key)
+            key = database_password(db_value, password) if encrypted else None
+            self.sqlexecute = SQLExecute(db_value, key=key, private=self.private)
         except Exception as e:  # Connecting to a database could fail.
             self.logger.debug("Database connection failed: %r.", e)
             self.logger.error("traceback: %r", traceback.format_exc())
@@ -381,26 +391,31 @@ class LiteCli(object):
         self.configure_pager()
         self.refresh_completions()
 
-        history_file = self.config["main"]["history_file"]
-        if history_file == "default":
-            history_file = config_location() + "history"
-        history_file = os.path.expanduser(history_file)
-        if dir_path_exists(history_file):
-            history = FileHistory(history_file)
+        if self.private:
+            history = InMemoryHistory()
         else:
-            history = None
-            self.echo(
-                'Error: Unable to open the history file "{}". Your query history will not be saved.'.format(history_file),
-                err=True,
-                fg="red",
-            )
+            history_file = self.config["main"]["history_file"]
+            if history_file == "default":
+                history_file = config_location() + "history"
+            history_file = os.path.expanduser(history_file)
+            if dir_path_exists(history_file):
+                history = FileHistory(history_file)
+            else:
+                history = None
+                self.echo(
+                    'Error: Unable to open the history file "{}". Your query history will not be saved.'.format(history_file),
+                    err=True,
+                    fg="red",
+                )
 
         key_bindings = cli_bindings(self)
 
-        if not self.less_chatty:
+        if not self.less_chatty and sys.stdout.isatty():
             print(f"LiteCli: {__version__} (SQLite: {sqlexecute.driver.sqlite_version})")
             if sqlexecute.cipher_version:
                 print(f"SQLCipher {sqlexecute.cipher_version}")
+            if self.private:
+                print("Private mode enabled")
             print("GitHub: https://github.com/dbcli/litecli")
 
         def get_message() -> ANSI:
@@ -484,7 +499,7 @@ class LiteCli(object):
                         conn = self.sqlexecute.conn
                         assert conn is not None
                         cur = conn.cursor()
-                        context, sql, duration = special.handle_llm(text, cur)
+                        context, sql, duration = special.handle_llm(text, cur, private=self.private)
                         if context:
                             click.echo("LLM Reponse:")
                             click.echo(context)
@@ -522,7 +537,8 @@ class LiteCli(object):
             try:
                 logger.debug("sql: %r", text)
 
-                special.write_tee(self.get_prompt(self.prompt_format) + text)
+                if not self.private:
+                    special.write_tee(self.get_prompt(self.prompt_format) + text)
                 if self.logfile:
                     self.logfile.write("\n# %s\n" % datetime.now())
                     self.logfile.write(text)
@@ -627,7 +643,7 @@ class LiteCli(object):
                 auto_suggest=AutoSuggestFromHistory(),
                 complete_while_typing=True,
                 multiline=cli_is_multiline(self),
-                style=style_factory(self.syntax_style, self.cli_style),
+                style=style_factory(self.syntax_style, self.cli_style, private=self.private),
                 include_default_pygments_style=False,
                 key_bindings=key_bindings,
                 enable_open_in_editor=True,
@@ -678,7 +694,8 @@ class LiteCli(object):
                 one_iteration()
                 iterations += 1
         except EOFError:
-            special.close_tee()
+            if not self.private:
+                special.close_tee()
             if not self.less_chatty:
                 self.echo("Goodbye!")
 
@@ -728,7 +745,8 @@ class LiteCli(object):
             output_via_pager = self.explicit_pager and special.is_pager_enabled()
             for i, line in enumerate(output, 1):
                 self.log_output(line)
-                special.write_tee(line)
+                if not self.private:
+                    special.write_tee(line)
                 special.write_once(line)
                 special.write_pipe_once(line)
 
@@ -914,7 +932,12 @@ class LiteCli(object):
 @click.command()
 @click.version_option(__version__, "-V", "--version")
 @click.option("-D", "--database", "dbname", help="Database to use.")
-@click.option("-E", "--encrypted", is_flag=True, help="Open or create a SQLCipher database with a hidden password prompt.")
+@click.option("-E", "--encrypted", is_flag=True, help="Use SQLCipher with LITECLI_PASSWORD if set, otherwise prompt securely.")
+@click.option(
+    "--private/--no-private",
+    default=None,
+    help="Disable persistent history and session logging. Enabled by default for encrypted databases.",
+)
 @click.option(
     "-R",
     "--prompt",
@@ -924,8 +947,8 @@ class LiteCli(object):
 @click.option(
     "-l",
     "--logfile",
-    type=click.File(mode="a", encoding="utf-8"),
-    help="Log every query and its results to a file.",
+    metavar="FILENAME",
+    help="Log every query and its results to a file. Incompatible with private mode.",
 )
 @click.option(
     "--liteclirc",
@@ -947,8 +970,9 @@ def cli(
     database: str,
     dbname: str,
     encrypted: bool,
+    private: bool | None,
     prompt: str | None,
-    logfile: TextIO | None,
+    logfile: str | None,
     auto_vertical_output: bool,
     table: bool,
     csv: bool,
@@ -961,12 +985,24 @@ def cli(
     \b
     Examples:
       - litecli lite_database
+      - litecli --private database.db
       - litecli -E private.db
+      - litecli -E --no-private private.db
 
     """
+    private = encrypted if private is None else private
+    if private and logfile is not None:
+        raise click.UsageError("--logfile cannot be used in private mode. Use --no-private to enable session logging.")
+
+    password = os.environ.pop("LITECLI_PASSWORD", None) if encrypted else None
+    # Click's append-mode File conversion opens the file, so defer it until after validation.
+    log_stream = None
+    if logfile is not None:
+        log_stream = cast(TextIO, click.File(mode="a", encoding="utf-8").convert(logfile, None, click.get_current_context()))
     litecli = LiteCli(
+        private=private,
         prompt=prompt,
-        logfile=logfile,
+        logfile=log_stream,
         auto_vertical_output=auto_vertical_output,
         warn=warn,
         liteclirc=liteclirc,
@@ -975,7 +1011,8 @@ def cli(
     # Choose which ever one has a valid value.
     database = database or dbname
 
-    litecli.connect(database, encrypted=encrypted)
+    litecli.connect(database, encrypted=encrypted, password=password)
+    del password
 
     if encrypted:
         # Special commands retain bound methods beyond the Click invocation.

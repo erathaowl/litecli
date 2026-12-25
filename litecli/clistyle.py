@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 from typing import cast
 
 import pygments.styles
@@ -11,7 +10,7 @@ from pygments.style import Style as PygmentsStyle
 from pygments.token import Token, _TokenType, string_to_tokentype
 from pygments.util import ClassNotFound
 
-logger = logging.getLogger(__name__)
+from .config import session_logger
 
 # map Pygments tokens (ptk 1.0) to class names (ptk 2.0).
 TOKEN_TO_PROMPT_STYLE: dict[_TokenType, str] = {
@@ -62,7 +61,8 @@ def parse_pygments_style(token_name: str, style_object: PygmentsStyle | dict, st
         return token_type, style_dict[token_name]
 
 
-def style_factory(name: str, cli_style: dict[str, str]) -> _MergedStyle:
+def style_factory(name: str, cli_style: dict[str, str], *, private: bool = False) -> _MergedStyle:
+    logger = session_logger(__name__, private)
     try:
         style = pygments.styles.get_style_by_name(name)
     except ClassNotFound:
@@ -90,7 +90,8 @@ def style_factory(name: str, cli_style: dict[str, str]) -> _MergedStyle:
     return merge_styles([style_from_pygments_cls(style), override_style, Style(prompt_styles)])
 
 
-def style_factory_output(name: str, cli_style: dict[str, str]) -> PygmentsStyle:
+def style_factory_output(name: str, cli_style: dict[str, str], *, private: bool = False) -> PygmentsStyle:
+    logger = session_logger(__name__, private)
     try:
         style = pygments.styles.get_style_by_name(name).styles
     except ClassNotFound:

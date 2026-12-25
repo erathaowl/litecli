@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import logging
 import os.path
 import re
 from contextlib import closing
@@ -16,6 +15,7 @@ try:
 except ImportError:
     import sqlite3 as _sqlite3
 
+from litecli.config import session_logger
 from litecli.packages import special
 from litecli.packages.special.utils import check_if_sqlitedotcommand
 
@@ -73,8 +73,6 @@ def authenticate(conn: Any, driver: Any, key: str) -> str:
     return version[0]
 
 
-_logger = logging.getLogger(__name__)
-
 # FIELD_TYPES = decoders.copy()
 # FIELD_TYPES.update({
 #     FIELD_TYPE.NULL: type(None)
@@ -111,7 +109,8 @@ class SQLExecute(object):
     functions_query = '''SELECT ROUTINE_NAME FROM INFORMATION_SCHEMA.ROUTINES
     WHERE ROUTINE_TYPE="FUNCTION" AND ROUTINE_SCHEMA = "%s"'''
 
-    def __init__(self, database: str | None, *, key: str | None = None):
+    def __init__(self, database: str | None, *, key: str | None = None, private: bool = False):
+        self.set_private(private)
         self._connection_params = (database, key)
         self.dbname: str | None = database
         self.driver = sqlite3
@@ -119,9 +118,13 @@ class SQLExecute(object):
         self._server_type: tuple[str, str] | None = None
         self.conn: Any | None = None
         if not database:
-            _logger.debug("Database is not specified. Skip connection.")
+            self.logger.debug("Database is not specified. Skip connection.")
             return
         self.connect()
+
+    def set_private(self, private: bool) -> None:
+        self.private = private
+        self.logger = session_logger(__name__, private)
 
     @property
     def database(self) -> str | None:
@@ -130,7 +133,7 @@ class SQLExecute(object):
     def clone(self) -> SQLExecute:
         # Read both values together in case the foreground switches databases.
         database, key = self._connection_params
-        return SQLExecute(database, key=key)
+        return SQLExecute(database, key=key, private=self.private)
 
     def connect(self, database: str | None = None, *, key: str | None = None) -> None:
         current, current_key = self._connection_params
@@ -213,21 +216,21 @@ class SQLExecute(object):
                 or sql.startswith("exit")
                 or sql.startswith("quit")
             ):
-                _logger.debug("Not connected to database. Will not run statement: %s.", sql)
+                self.logger.debug("Not connected to database. Will not run statement: %s.", sql)
                 raise self.driver.OperationalError("Not connected to database.")
                 # yield ('Not connected to database', None, None, None)
                 # return
 
             cur = self.conn.cursor() if self.conn else None
             try:  # Special command
-                _logger.debug("Trying a dbspecial command. sql: %r", sql)
-                for result in special.execute(cur, sql):
+                self.logger.debug("Trying a dbspecial command. sql: %r", sql)
+                for result in special.execute(cur, sql, private=self.private):
                     yield result
             except special.CommandNotFound:  # Regular SQL
                 if check_if_sqlitedotcommand(sql):
                     yield ("dot command not implemented", None, None, None)
                 else:
-                    _logger.debug("Regular sql statement. sql: %r", sql)
+                    self.logger.debug("Regular sql statement. sql: %r", sql)
                     assert cur is not None
                     cur.execute(sql)
                     yield self.get_result(cur)
@@ -244,7 +247,7 @@ class SQLExecute(object):
             cursor = list(cursor)
             rowcount = len(cursor)
         else:
-            _logger.debug("No rows in result.")
+            self.logger.debug("No rows in result.")
             if cursor.rowcount == -1:
                 status = "Query OK"
             else:
@@ -261,7 +264,7 @@ class SQLExecute(object):
         if not self.conn:
             return
         with closing(self.conn.cursor()) as cur:
-            _logger.debug("Tables Query. sql: %r", self.tables_query)
+            self.logger.debug("Tables Query. sql: %r", self.tables_query)
             cur.execute(self.tables_query)
             for row in cur:
                 yield row
@@ -271,7 +274,7 @@ class SQLExecute(object):
         if not self.conn:
             return
         with closing(self.conn.cursor()) as cur:
-            _logger.debug("Columns Query. sql: %r", self.table_columns_query)
+            self.logger.debug("Columns Query. sql: %r", self.table_columns_query)
             cur.execute(self.table_columns_query)
             for row in cur:
                 yield row
@@ -281,7 +284,7 @@ class SQLExecute(object):
             return
 
         with closing(self.conn.cursor()) as cur:
-            _logger.debug("Databases Query. sql: %r", self.databases_query)
+            self.logger.debug("Databases Query. sql: %r", self.databases_query)
             for row in cur.execute(self.databases_query):
                 yield row[1]
 
@@ -290,7 +293,7 @@ class SQLExecute(object):
         if not self.conn:
             return
         with closing(self.conn.cursor()) as cur:
-            _logger.debug("Functions Query. sql: %r", self.functions_query)
+            self.logger.debug("Functions Query. sql: %r", self.functions_query)
             cur.execute(self.functions_query % self.dbname)
             for row in cur:
                 yield row
