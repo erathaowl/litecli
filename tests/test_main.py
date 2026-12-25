@@ -304,7 +304,7 @@ def test_initialize_logging_expands_user_log_file(monkeypatch, tmp_path):
 
 
 @patch("litecli.main.datetime")  # Adjust if your module path is different
-def test_get_prompt(mock_datetime):
+def test_get_prompt(mock_datetime, tmp_path, monkeypatch):
     # We'll freeze time at 2025-01-20 13:37:42 for comedic effect.
     # Because "leet" times call for 13:37!
     frozen_time = datetime(2025, 1, 20, 13, 37, 42)
@@ -314,10 +314,11 @@ def test_get_prompt(mock_datetime):
 
     # Instantiate and connect
     lc = LiteCli()
-    lc.connect("/tmp/litecli_test.db")
+    database = str(tmp_path / "litecli_test.db")
+    lc.connect(database)
 
     # 1. Test \d => full path to the DB
-    assert lc.get_prompt(r"\d") == "/tmp/litecli_test.db"
+    assert lc.get_prompt(r"\d") == database
 
     # 2. Test \f => basename of the DB
     #    (because "f" stands for "filename", presumably!)
@@ -360,7 +361,8 @@ def test_get_prompt(mock_datetime):
     assert lc.get_prompt(r"\d") == "(none)"
     assert lc.get_prompt(r"\f") == "(none)"
 
-    # 12. Windows path
+    # 12. Windows path (a relative filename on POSIX)
+    monkeypatch.chdir(tmp_path)
     lc.connect("C:\\Users\\litecli\\litecli_test.db")
     assert lc.get_prompt(r"\d") == "C:\\Users\\litecli\\litecli_test.db"
 
@@ -388,5 +390,7 @@ def test_file_uri(tmp_path, uri, expected_dbname):
 
     lc = LiteCli()
     lc.connect(uri)
-
+    assert lc.sqlexecute is not None
+    lc.sqlexecute.connect()
+    assert lc.sqlexecute.database == uri
     assert lc.get_prompt(r"\d") == expected_dbname.format(tmp_path=tmp_path)

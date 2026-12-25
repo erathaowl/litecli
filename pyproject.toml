@@ -30,6 +30,7 @@ build-backend = "setuptools.build_meta"
 litecli = "litecli.main:cli"
 
 [project.optional-dependencies]
+sqlcipher = ["sqlcipher3>=0.6.2"]
 ai = [
     "llm>=0.25.0",
     "setuptools", # Required by llm commands to install models

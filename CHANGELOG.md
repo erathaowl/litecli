@@ -1,5 +1,9 @@
 ## Unreleased
 
+### Features
+
+- Open or create SQLCipher 4 databases with `-E` / `--encrypted` and the optional `sqlcipher` extra.
+
 ### Bug Fixes
 
 - Expand `~` in configured log file paths before opening the log.

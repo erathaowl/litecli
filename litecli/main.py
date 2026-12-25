@@ -8,8 +8,10 @@ import shutil
 import sys
 import threading
 import traceback
+import warnings
 from collections import namedtuple
 from datetime import datetime
+from getpass import GetPassWarning
 from io import open
 from time import time
 from typing import Any, Generator, Iterable, Literal, TextIO, cast
@@ -44,22 +46,33 @@ from .packages.filepaths import dir_path_exists
 from .packages.prompt_utils import confirm, confirm_destructive_query
 from .packages.special.main import NO_QUERY
 from .sqlcompleter import SQLCompleter
-from .sqlexecute import SQLExecute
+from .sqlexecute import SQLExecute, needs_initialization, sqlcipher_driver
 
 
-def _load_sqlite3() -> Any:
-    try:
-        import sqlean
-    except ImportError:
-        import sqlite3
+def database_password(database: str | None) -> str:
+    if not database:
+        raise ValueError("Encrypted mode requires a database file.")
+    sqlcipher_driver()
+    confirm_password = needs_initialization(database)
 
-        return sqlite3
-    return sqlean
+    def prompt(label: str) -> str:
+        # Click uses getpass, which otherwise falls back to echoing input from stdin.
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", GetPassWarning)
+            try:
+                return click.prompt(label, hide_input=True, err=True, default="", show_default=False)
+            except GetPassWarning:
+                raise RuntimeError("An interactive terminal is required for the database password.") from None
+            except click.Abort:
+                raise RuntimeError("Database password prompt cancelled.") from None
 
+    password = prompt("Database password")
+    if not password:
+        raise ValueError("Database password cannot be empty.")
+    if confirm_password and password != prompt("Confirm database password"):
+        raise ValueError("Database passwords do not match.")
+    return password
 
-_sqlite3 = _load_sqlite3()
-OperationalError = _sqlite3.OperationalError
-sqlite_version = _sqlite3.sqlite_version
 
 # Query tuples are used for maintaining history
 Query = namedtuple("Query", ["query", "successful", "mutating"])
@@ -199,16 +212,13 @@ class LiteCli(object):
             yield (None, None, None, msg)
 
     def change_db(self, arg: str | None, **_: Any) -> Iterable[tuple]:
-        if arg is None:
-            assert self.sqlexecute is not None
-            self.sqlexecute.connect()
-        else:
-            assert self.sqlexecute is not None
-            self.sqlexecute.connect(database=arg)
-
-        self.refresh_completions()
-        # guard so that ty doesn't complain
-        dbname = self.sqlexecute.dbname if self.sqlexecute is not None else ""
+        assert self.sqlexecute is not None
+        key = None
+        if self.sqlexecute.cipher_version and arg and arg != self.sqlexecute.database:
+            key = database_password(arg)
+        self.sqlexecute.connect(database=arg, key=key)
+        self.refresh_completions(reset=True)
+        dbname = self.sqlexecute.dbname
 
         yield (
             None,
@@ -314,7 +324,7 @@ class LiteCli(object):
 
         return {x: get(x) for x in keys}
 
-    def connect(self, database: str | None = "") -> None:
+    def connect(self, database: str | None = "", *, encrypted: bool = False) -> None:
         cnf: dict[str, str | None] = {"database": None}
 
         cnf = self.read_my_cnf_files(cnf.keys())
@@ -323,13 +333,9 @@ class LiteCli(object):
 
         db_value: str | None = database or cnf["database"]
 
-        # Connect to the database.
-
-        def _connect() -> None:
-            self.sqlexecute = SQLExecute(db_value)
-
         try:
-            _connect()
+            key = database_password(db_value) if encrypted else None
+            self.sqlexecute = SQLExecute(db_value, key=key)
         except Exception as e:  # Connecting to a database could fail.
             self.logger.debug("Database connection failed: %r.", e)
             self.logger.error("traceback: %r", traceback.format_exc())
@@ -392,7 +398,9 @@ class LiteCli(object):
         key_bindings = cli_bindings(self)
 
         if not self.less_chatty:
-            print(f"LiteCli: {__version__} (SQLite: {sqlite_version})")
+            print(f"LiteCli: {__version__} (SQLite: {sqlexecute.driver.sqlite_version})")
+            if sqlexecute.cipher_version:
+                print(f"SQLCipher {sqlexecute.cipher_version}")
             print("GitHub: https://github.com/dbcli/litecli")
 
         def get_message() -> ANSI:
@@ -551,7 +559,7 @@ class LiteCli(object):
                     self.echo("cancelled query", err=True, fg="red")
             except NotImplementedError:
                 self.echo("Not Yet Implemented.", fg="yellow")
-            except OperationalError as e:
+            except sqlexecute.driver.OperationalError as e:
                 logger.debug("Exception: %r", e)
                 if e.args[0] in (2003, 2006, 2013):
                     logger.debug("Attempting to reconnect.")
@@ -561,7 +569,7 @@ class LiteCli(object):
                         logger.debug("Reconnected successfully.")
                         one_iteration(text)
                         return  # OK to just return, cuz the recursion call runs to the end.
-                    except OperationalError as ex:
+                    except (sqlexecute.driver.Error, RuntimeError, OSError, ValueError) as ex:
                         logger.debug("Reconnect failed. e: %r", ex)
                         self.echo(str(ex), err=True, fg="red")
                         # If reconnection failed, don't proceed further.
@@ -906,6 +914,7 @@ class LiteCli(object):
 @click.command()
 @click.version_option(__version__, "-V", "--version")
 @click.option("-D", "--database", "dbname", help="Database to use.")
+@click.option("-E", "--encrypted", is_flag=True, help="Open or create a SQLCipher database with a hidden password prompt.")
 @click.option(
     "-R",
     "--prompt",
@@ -937,6 +946,7 @@ class LiteCli(object):
 def cli(
     database: str,
     dbname: str,
+    encrypted: bool,
     prompt: str | None,
     logfile: TextIO | None,
     auto_vertical_output: bool,
@@ -951,6 +961,7 @@ def cli(
     \b
     Examples:
       - litecli lite_database
+      - litecli -E private.db
 
     """
     litecli = LiteCli(
@@ -964,7 +975,17 @@ def cli(
     # Choose which ever one has a valid value.
     database = database or dbname
 
-    litecli.connect(database)
+    litecli.connect(database, encrypted=encrypted)
+
+    if encrypted:
+        # Special commands retain bound methods beyond the Click invocation.
+        def close_session() -> None:
+            executor = litecli.sqlexecute
+            litecli.sqlexecute = None
+            if executor is not None and executor.conn is not None:
+                executor.conn.close()
+
+        click.get_current_context().call_on_close(close_session)
 
     litecli.logger.debug("Launch Params: \n\tdatabase: %r", database)
 
