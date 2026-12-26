@@ -11,7 +11,7 @@
 - Run all tests + coverage: `tox`.
 - Extra tests with SQLean: `tox -e sqlean` (installs `[sqlean]` extras).
 - SQLCipher and private sessions: `uv sync --locked --extra dev --extra sqlcipher` then `pytest -q tests/test_sqlcipher.py tests/test_private.py`. Add `sqlean` to the extras to test both drivers.
-- Build the wheel and source distribution: `uv build`. See `CONTRIBUTING.md` for the GHCR image and tagged release workflows.
+- Build the wheel and source distribution: `uv build`. See `CONTRIBUTING.md` for the tagged release workflow.
 - Run tests directly: `pytest -q` or focused: `pytest -k keyword`.
 - Launch CLI locally: `litecli path/to.db`.
 

@@ -47,23 +47,6 @@ uv tool install './litecli-1.2.3-py3-none-any.whl[sqlcipher]'
 python -m pip install './litecli-1.2.3-py3-none-any.whl[sqlcipher]'
 ```
 
-### Run the GitHub Packages image
-
-The [GHCR image](https://github.com/erathaowl/litecli/pkgs/container/litecli) includes
-SQLite and SQLCipher. Use `edge` for the latest successful build of `main`, or a
-published version tag such as `v1.2.3`. The image runs on Linux x86-64.
-
-```sh
-mkdir -p data
-docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD/data:/data" \
-    ghcr.io/erathaowl/litecli:edge -E /data/private.db
-```
-
-Only files in the mounted directory persist after `--rm`. Mount the directory,
-not just the database, so SQLite can create journal and WAL files. Use `-it` for
-interactive authentication. For batch CSV output, omit `-t` and pass the password
-from the environment with Docker's `-e LITECLI_PASSWORD` before the image name.
-
 ## Usage
 
 ```sh

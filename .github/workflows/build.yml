@@ -1,4 +1,4 @@
-name: Publish LiteCLI to GitHub Packages
+name: Build Python distributions
 
 on:
   push:
@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   package:
@@ -45,22 +44,3 @@ jobs:
             dist/*.whl
             dist/*.tar.gz
           if-no-files-found: error
-
-      - name: Build and test the container
-        run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          tag=edge
-          if [[ "$GITHUB_REF_TYPE" == tag ]]; then tag=$GITHUB_REF_NAME; fi
-          docker build -f Dockerfile -t "$image:$tag" \
-            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
-            --label "org.opencontainers.image.revision=$GITHUB_SHA" dist
-          docker run --rm "$image:$tag" --version
-          docker run --rm --entrypoint python "$image:$tag" -c 'from sqlcipher3.dbapi2 import Connection; assert Connection.set_key'
-          echo "IMAGE=$image:$tag" >> "$GITHUB_ENV"
-
-      - name: Publish to GHCR
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
-          docker push "$IMAGE"

@@ -1,7 +1,7 @@
 # Contributing to LiteCLI
 
 The development repository is [erathaowl/litecli](https://github.com/erathaowl/litecli).
-See the [user guide](README.md) for SQLite, SQLCipher, private sessions and Docker examples.
+See the [user guide](README.md) for SQLite, SQLCipher and private session examples.
 
 ## Set up a checkout
 
@@ -81,37 +81,26 @@ Include reproduction steps, the test commands you ran and any limitations.
 
 ## Build locally
 
-From the repository root, use a clean `dist/` directory with just one LiteCLI wheel.
-The Docker build takes `dist/` as its context, not the checkout or your local databases.
+From the repository root, build the distributions and install LiteCLI with SQLCipher:
 
 ```sh
 uv build
 uv tool install '.[sqlcipher]'
-docker build -f Dockerfile -t litecli:local dist
-docker run --rm litecli:local --version
-docker run --rm litecli:local --private :memory: -e 'SELECT sqlite_version();'
 ```
 
 ## Publish a version (maintainers)
 
-[GitHub Packages](https://github.com/erathaowl/litecli/pkgs/container/litecli) stores
-an executable Linux container, not a pip index. Python wheels and source archives
-are distributed through [GitHub Releases](https://github.com/erathaowl/litecli/releases).
-Neither workflow publishes to PyPI.
+LiteCLI distributes Python wheels and source archives through
+[GitHub Releases](https://github.com/erathaowl/litecli/releases), not PyPI.
 
-- **Push to `main`:** [publish.yml](.github/workflows/publish.yml) tests with SQLCipher,
-  builds the Python distributions, installs the wheel with SQLCipher in a non-root
-  container, checks the image and publishes `ghcr.io/erathaowl/litecli:edge`.
+- **Push to `main`:** [build.yml](.github/workflows/build.yml) runs tests with
+  SQLCipher and builds the Python distributions.
 - **Push a version tag:** [release.yml](.github/workflows/release.yml) calls the same
   workflow for the tagged commit, checks the distribution filenames against the tag,
-  publishes the image with that exact tag, then creates a release with generated
-  notes, the wheel and the source archive. Branches, unversioned tags and prerelease
-  suffixes do not trigger a release.
+  then creates a release with generated notes, the wheel and the source archive.
+  Branches, unversioned tags and prerelease suffixes do not trigger a release.
 
-Enable GitHub Actions and allow the repository's `GITHUB_TOKEN` to write packages
-and create releases. If the GHCR package already exists, grant this repository
-Actions write access to it. Check the package's visibility after first publication;
-public repository visibility does not automatically make a package public.
+Enable GitHub Actions and allow the repository's `GITHUB_TOKEN` to create releases.
 
 Before tagging, check that CI passed on the intended `main` commit, move the
 Unreleased notes into a dated version section and commit those changes. The version
@@ -123,5 +112,5 @@ git tag -a v1.2.3 -m 'LiteCLI 1.2.3'
 git push origin v1.2.3
 ```
 
-Check the [Actions runs](https://github.com/erathaowl/litecli/actions), both release
-assets and the matching GHCR tag. Do not move an already published version tag.
+Check the [Actions runs](https://github.com/erathaowl/litecli/actions) and both release
+assets. Do not move an already published version tag.

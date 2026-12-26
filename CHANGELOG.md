@@ -2,11 +2,11 @@
 
 ### Breaking Changes
 
-- Require Python 3.14 or newer for LiteCLI and update the Docker image to Python 3.14.
+- Require Python 3.14 or newer for LiteCLI.
 
 ### Features
 
-- Publish LiteCLI with SQLCipher to [GitHub Packages](https://github.com/erathaowl/litecli/pkgs/container/litecli) and attach Python distributions to [versioned releases](https://github.com/erathaowl/litecli/releases).
+- Attach Python distributions to [versioned releases](https://github.com/erathaowl/litecli/releases).
 - Open or create SQLCipher 4 databases with `-E` / `--encrypted` and the optional `sqlcipher` extra.
 - Disable persistent history and session logs with `--private`, the default for encrypted sessions. Use `--no-private` to opt out.
 - Authenticate encrypted sessions without a terminal using `LITECLI_PASSWORD`.

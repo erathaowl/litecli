@@ -10,8 +10,7 @@ jobs:
   package:
     permissions:
       contents: read
-      packages: write
-    uses: ./.github/workflows/publish.yml
+    uses: ./.github/workflows/build.yml
 
   release:
     needs: package
